@@ -1,0 +1,6 @@
+{
+  "name": "AutoFlow",
+  "description": "Voice-powered AI automation builder that converts voice instructions into executable workflows, boilerplate code, and dependency configurations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

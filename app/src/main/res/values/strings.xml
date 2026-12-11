@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">AutoFlow</string>
+    <string name="auth_headline">Voice to Automation, Built Instantly</string>
+    <string name="auth_subtitle">Speak your workflow in any language. AutoFlow turns it into full-English automations, boilerplate code, and dependency specs—and runs them for you.</string>
+    <string name="auth_sign_in_google">Sign in with Google</string>
+    <string name="auth_feature_voice">Voice Message Builder</string>
+    <string name="auth_feature_code">Boilerplate Code &amp; Dependencies</string>
+    <string name="auth_feature_exec">One-Tap Live Execution</string>
+    <string name="nav_studio">Studio</string>
+    <string name="nav_automations">Automations</string>
+    <string name="nav_runs">History</string>
+    <string name="studio_title">Voice Studio</string>
+    <string name="studio_subtitle">Record a voice message or type what you want to automate</string>
+    <string name="record_tap_to_speak">Tap to Record Voice Message</string>
+    <string name="record_listening">Recording Voice Message… Tap to Build</string>
+    <string name="record_building">AI is designing your automation…</string>
+    <string name="record_permission_needed">Microphone permission is needed to record voice messages.</string>
+    <string name="prompt_hint">Or type your automation request in plain English…</string>
+    <string name="build_automation">Build Automation</string>
+    <string name="save_automation">Save Automation</string>
+    <string name="run_now">Run Now</string>
+    <string name="running_workflow">Running Automation…</string>
+    <string name="copy_code">Copy Code</string>
+    <string name="copied_to_clipboard">Copied to clipboard</string>
+    <string name="sign_out">Sign out</string>
+    <string name="delete_automation">Delete Automation</string>
+    <string name="empty_automations_title">No Automations Yet</string>
+    <string name="empty_automations_subtitle">Head to Voice Studio, speak what you want automated, and save your first workflow.</string>
+    <string name="empty_runs_title">No Run History Yet</string>
+    <string name="empty_runs_subtitle">Run any saved automation to see live step-by-step logs and generated outputs here.</string>
+</resources>

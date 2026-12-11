@@ -1,0 +1,163 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidCategory(cat) {
+      return cat is string && cat.size() <= 32 &&
+        cat in ['DEV_BUILD', 'PRODUCTIVITY', 'DEVICE_ACTION', 'API_WEBHOOK', 'CONTENT_AI', 'DAILY_ROUTINE'];
+    }
+
+    function isValidTriggerType(t) {
+      return t is string && t.size() <= 32 &&
+        t in ['MANUAL', 'VOICE_COMMAND', 'DAILY_SCHEDULE', 'WEBHOOK'];
+    }
+
+    function isValidLastRunStatus(s) {
+      return s is string && s.size() <= 24 &&
+        s in ['NEVER_RUN', 'SUCCESS', 'FAILED'];
+    }
+
+    function isValidRunStatus(s) {
+      return s is string && s.size() <= 24 &&
+        s in ['RUNNING', 'SUCCESS', 'FAILED'];
+    }
+
+    function isValidAutomation(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500 &&
+        data.voiceTranscript is string && data.voiceTranscript.size() <= 2000 &&
+        isValidCategory(data.category) &&
+        isValidTriggerType(data.triggerType) &&
+        data.triggerDetail is string && data.triggerDetail.size() <= 200 &&
+        data.active is bool &&
+        data.steps is list && data.steps.size() <= 15 &&
+          (data.steps.size() == 0 || data.steps[0] is map) &&
+        data.boilerplateFiles is list && data.boilerplateFiles.size() <= 10 &&
+          (data.boilerplateFiles.size() == 0 || data.boilerplateFiles[0] is map) &&
+        data.dependencies is list && data.dependencies.size() <= 30 &&
+          (data.dependencies.size() == 0 || data.dependencies[0] is map) &&
+        data.runCount is int && data.runCount >= 0 && data.runCount <= 1000000 &&
+        isValidLastRunStatus(data.lastRunStatus) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAutomationRun(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+        isValidId(data.automationId) &&
+        data.automationTitle is string && data.automationTitle.size() >= 1 && data.automationTitle.size() <= 120 &&
+        isValidRunStatus(data.status) &&
+        data.summaryOutput is string && data.summaryOutput.size() <= 15000 &&
+        data.stepLogs is list && data.stepLogs.size() <= 20 &&
+          (data.stepLogs.size() == 0 || data.stepLogs[0] is map) &&
+        data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 600000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- USER-SCOPED AUTOMATIONS ---
+    match /users/{userId}/automations/{automationId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(automationId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(automationId) &&
+        incoming().keys().hasAll([
+          'userId', 'title', 'summary', 'voiceTranscript', 'category',
+          'triggerType', 'triggerDetail', 'active', 'steps',
+          'boilerplateFiles', 'dependencies', 'runCount', 'lastRunStatus',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'title', 'summary', 'voiceTranscript', 'category',
+          'triggerType', 'triggerDetail', 'active', 'steps',
+          'boilerplateFiles', 'dependencies', 'runCount', 'lastRunStatus',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidAutomation(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(automationId) &&
+        isValidAutomation(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt && (
+          // Action 1: Toggle active status
+          incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']) ||
+          // Action 2: Record execution stats
+          incoming().diff(existing()).affectedKeys().hasOnly(['runCount', 'lastRunStatus', 'updatedAt']) ||
+          // Action 3: Full automation workflow edit
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'summary', 'voiceTranscript', 'category', 'triggerType',
+            'triggerDetail', 'active', 'steps', 'boilerplateFiles', 'dependencies', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(automationId);
+    }
+
+    // --- USER-SCOPED AUTOMATION RUN HISTORY ---
+    match /users/{userId}/runs/{runId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(runId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(runId) &&
+        incoming().keys().hasAll([
+          'userId', 'automationId', 'automationTitle', 'status',
+          'summaryOutput', 'stepLogs', 'durationMs', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'automationId', 'automationTitle', 'status',
+          'summaryOutput', 'stepLogs', 'durationMs', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidAutomationRun(incoming(), userId) &&
+        exists(/databases/$(database)/documents/users/$(userId)/automations/$(incoming().automationId));
+
+      // Terminal State Locking: only RUNNING runs may transition to SUCCESS/FAILED
+      allow update: if isOwner(userId) &&
+        isValidId(runId) &&
+        isValidAutomationRun(incoming(), userId) &&
+        existing().status == 'RUNNING' &&
+        incoming().status in ['SUCCESS', 'FAILED'] &&
+        incoming().userId == existing().userId &&
+        incoming().automationId == existing().automationId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'summaryOutput', 'stepLogs', 'durationMs', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(runId);
+    }
+  }
+}

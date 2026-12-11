@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "Automation": {
+      "title": "Automation",
+      "description": "User-authored AI automation workflow generated from voice or text instructions, including ordered execution steps, boilerplate code files, and managed dependencies.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "title": {
+          "type": "string",
+          "description": "Concise human-friendly English title of the automation"
+        },
+        "summary": {
+          "type": "string",
+          "description": "Plain-English explanation of what the automation accomplishes"
+        },
+        "voiceTranscript": {
+          "type": "string",
+          "description": "Captured or translated English prompt from the user's voice message"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "DEV_BUILD",
+            "PRODUCTIVITY",
+            "DEVICE_ACTION",
+            "API_WEBHOOK",
+            "CONTENT_AI",
+            "DAILY_ROUTINE"
+          ],
+          "description": "Automation workflow category"
+        },
+        "triggerType": {
+          "type": "string",
+          "enum": [
+            "MANUAL",
+            "VOICE_COMMAND",
+            "DAILY_SCHEDULE",
+            "WEBHOOK"
+          ],
+          "description": "How this automation is initiated"
+        },
+        "triggerDetail": {
+          "type": "string",
+          "description": "Human-readable trigger schedule or phrase"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the automation is currently enabled"
+        },
+        "steps": {
+          "type": "array",
+          "description": "Bounded ordered list of executable automation step maps (max 15)"
+        },
+        "boilerplateFiles": {
+          "type": "array",
+          "description": "Bounded list of generated boilerplate code file maps (max 10)"
+        },
+        "dependencies": {
+          "type": "array",
+          "description": "Bounded list of managed dependency specification maps (max 30)"
+        },
+        "runCount": {
+          "type": "integer",
+          "description": "Total number of times this automation has been executed"
+        },
+        "lastRunStatus": {
+          "type": "string",
+          "enum": [
+            "NEVER_RUN",
+            "SUCCESS",
+            "FAILED"
+          ],
+          "description": "Status of the most recent execution"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (clients must submit FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (clients must submit FieldValue.serverTimestamp())"
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "summary",
+        "voiceTranscript",
+        "category",
+        "triggerType",
+        "triggerDetail",
+        "active",
+        "steps",
+        "boilerplateFiles",
+        "dependencies",
+        "runCount",
+        "lastRunStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AutomationRun": {
+      "title": "AutomationRun",
+      "description": "Execution log record capturing step-by-step output, status, and generated artifacts from running an automation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "automationId": {
+          "type": "string",
+          "description": "Document ID of the parent automation"
+        },
+        "automationTitle": {
+          "type": "string",
+          "description": "Snapshot of the automation title when executed"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "RUNNING",
+            "SUCCESS",
+            "FAILED"
+          ],
+          "description": "Execution outcome status"
+        },
+        "summaryOutput": {
+          "type": "string",
+          "description": "Combined plain-English output summary from running the workflow"
+        },
+        "stepLogs": {
+          "type": "array",
+          "description": "Bounded list of step execution result maps (max 20)"
+        },
+        "durationMs": {
+          "type": "integer",
+          "description": "Total execution time in milliseconds"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Run start server timestamp (clients must submit FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Run completion server timestamp (clients must submit FieldValue.serverTimestamp())"
+        }
+      },
+      "required": [
+        "userId",
+        "automationId",
+        "automationTitle",
+        "status",
+        "summaryOutput",
+        "stepLogs",
+        "durationMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/automations/{automationId}": {
+      "schema": {
+        "$ref": "#/entities/Automation"
+      },
+      "description": "User-owned AI automation workflows with steps, boilerplate code files, and dependencies."
+    },
+    "/users/{userId}/runs/{runId}": {
+      "schema": {
+        "$ref": "#/entities/AutomationRun"
+      },
+      "description": "User-owned automation execution history logs."
+    }
+  }
+}
