@@ -58,6 +58,7 @@ import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.firebase.attemptAutoSignIn
 import com.example.firebase.onGoogleSignInClicked
+import kotlinx.coroutines.Job
 
 @Composable
 fun AuthScreen(
@@ -67,20 +68,19 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    var isAutoSigningIn by remember { mutableStateOf(true) }
+    var autoSignInJob by remember { mutableStateOf<Job?>(null) }
     var isSigningIn by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        attemptAutoSignIn(
+        autoSignInJob = attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
             onAuthSuccess = {
-                isAutoSigningIn = false
                 onAuthSuccess()
             },
             onUnauthenticated = {
-                isAutoSigningIn = false
+                autoSignInJob = null
             },
             scope = scope
         )
@@ -255,6 +255,8 @@ fun AuthScreen(
 
                     Button(
                         onClick = {
+                            autoSignInJob?.cancel()
+                            autoSignInJob = null
                             errorMessage = null
                             isSigningIn = true
                             onGoogleSignInClicked(
@@ -274,7 +276,7 @@ fun AuthScreen(
                                 }
                             )
                         },
-                        enabled = !isSigningIn && !isAutoSigningIn,
+                        enabled = !isSigningIn,
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -285,7 +287,7 @@ fun AuthScreen(
                             .height(56.dp)
                             .testTag("google_sign_in_button")
                     ) {
-                        if (isSigningIn || isAutoSigningIn) {
+                        if (isSigningIn) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(22.dp),
                                 color = MaterialTheme.colorScheme.onPrimary,
@@ -293,7 +295,7 @@ fun AuthScreen(
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = if (isAutoSigningIn) "Checking session…" else "Signing in…",
+                                text = "Signing in…",
                                 style = MaterialTheme.typography.labelLarge
                             )
                         } else {
