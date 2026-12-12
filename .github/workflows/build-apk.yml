@@ -1,16 +1,18 @@
-name: Build Android APK
+name: Build AutoFlow APK
 
 on:
   push:
-  pull_request:
+    branches:
+      - main
+      - master
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build-apk:
-    name: Build & Package AutoFlow APK
+  build:
+    name: Build Downloadable APK
     runs-on: ubuntu-latest
 
     steps:
@@ -23,31 +25,29 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK licenses & install SDK packages
-        shell: bash
+      - name: Configure Android SDK and accept licenses
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install "platform-tools" "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0" || true
+          ANDROID_SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "sdk.dir=$ANDROID_SDK_DIR" > local.properties
+          SDKMANAGER="$(find "$ANDROID_SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0" || true
+          fi
 
-      - name: Set up Gradle
+      - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: wrapper
+          gradle-version: "9.3.1"
+          validate-wrappers: false
 
       - name: Prepare debug signing keystore
-        shell: bash
-        env:
-          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ ! -s debug.keystore ]; then
-            if [ -n "$DEBUG_KEYSTORE_B64" ]; then
-              printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > debug.keystore || rm -f debug.keystore
-            elif [ -f debug.keystore.base64 ]; then
-              tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
-            fi
+          if [ -f debug.keystore.base64 ] && [ ! -s debug.keystore ]; then
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
+          fi
+          if [ -s debug.keystore ]; then
+            keytool -list -keystore debug.keystore -storepass android > /dev/null 2>&1 || rm -f debug.keystore
           fi
           if [ ! -s debug.keystore ]; then
             keytool -genkeypair -v \
@@ -61,117 +61,30 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Prepare environment and Firebase config
-        shell: bash
-        env:
-          GOOGLE_SERVICES_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+      - name: Ensure environment and Firebase config exist
         run: |
-          if [ -n "$GOOGLE_SERVICES_B64" ]; then
-            printf '%s' "$GOOGLE_SERVICES_B64" | tr -d '\r\n ' | base64 -d > app/google-services.json
-          fi
+          touch .env
           if [ ! -s app/google-services.json ]; then
-            cat <<'EOF' > app/google-services.json
-          {
-            "project_info": {
-              "project_number": "000000000000",
-              "project_id": "autoflow-ci-placeholder",
-              "storage_bucket": "autoflow-ci-placeholder.firebasestorage.app"
-            },
-            "client": [
-              {
-                "client_info": {
-                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
-                  "android_client_info": {
-                    "package_name": "com.aistudio.autoflow.vktrxm"
-                  }
-                },
-                "oauth_client": [
-                  {
-                    "client_id": "000000000000-placeholder.apps.googleusercontent.com",
-                    "client_type": 3
-                  }
-                ],
-                "api_key": [
-                  {
-                    "current_key": "placeholder-ci-build-key"
-                  }
-                ],
-                "services": {
-                  "appinvite_service": {
-                    "other_platform_oauth_client": [
-                      {
-                        "client_id": "000000000000-placeholder.apps.googleusercontent.com",
-                        "client_type": 3
-                      }
-                    ]
-                  }
-                }
-              }
-            ],
-            "configuration_version": "1"
-          }
-          EOF
-          fi
-          if [ ! -f .env ]; then
-            touch .env
+            python3 -c 'import json; open("app/google-services.json", "w").write(json.dumps({"project_info": {"project_number": "000000000000", "project_id": "autoflow-ci", "storage_bucket": "autoflow-ci.firebasestorage.app"}, "client": [{"client_info": {"mobilesdk_app_id": "1:000000000000:android:0000000000000000000000", "android_client_info": {"package_name": "com.aistudio.autoflow.vktrxm"}}, "oauth_client": [{"client_id": "000000000000-ci.apps.googleusercontent.com", "client_type": 3}], "api_key": [{"current_key": "ci-build-placeholder-key"}], "services": {"appinvite_service": {"other_platform_oauth_client": [{"client_id": "000000000000-ci.apps.googleusercontent.com", "client_type": 3}]}}}], "configuration_version": "1"}, indent=2))'
           fi
 
       - name: Build Debug APK
-        shell: bash
         run: |
-          GRADLE_ARGS=(-Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" --no-daemon --stacktrace)
-          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
-            sed -i 's/\r$//' gradlew
-            chmod +x gradlew
-            ./gradlew :app:assembleDebug "${GRADLE_ARGS[@]}"
-          else
-            gradle :app:assembleDebug "${GRADLE_ARGS[@]}"
-          fi
+          gradle :app:assembleDebug \
+            --no-daemon \
+            --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
 
-      - name: Package downloadable Debug APK
-        shell: bash
+      - name: Copy APK for download
         run: |
-          mkdir -p release-apk
-          cp app/build/outputs/apk/debug/app-debug.apk release-apk/AutoFlow-debug.apk
-          ls -lh release-apk/AutoFlow-debug.apk
+          mkdir -p apk-output
+          cp app/build/outputs/apk/debug/app-debug.apk apk-output/AutoFlow.apk
+          ls -lh apk-output/AutoFlow.apk
 
-      - name: Upload Debug APK Artifact
+      - name: Upload AutoFlow APK
         uses: actions/upload-artifact@v4
         with:
           name: AutoFlow-APK
-          path: release-apk/AutoFlow-debug.apk
-          retention-days: 30
-          if-no-files-found: error
-
-      - name: Build Release APK (optional when release secrets are configured)
-        id: build_release
-        shell: bash
-        env:
-          RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          if [ -z "$RELEASE_KEYSTORE_B64" ]; then
-            echo "RELEASE_KEYSTORE_BASE64 not set; skipping release APK."
-            echo "built=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          printf '%s' "$RELEASE_KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > my-upload-key.jks
-          GRADLE_ARGS=(-Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" --no-daemon --stacktrace)
-          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
-            ./gradlew :app:assembleRelease "${GRADLE_ARGS[@]}"
-          else
-            gradle :app:assembleRelease "${GRADLE_ARGS[@]}"
-          fi
-          cp app/build/outputs/apk/release/app-release.apk release-apk/AutoFlow-release.apk
-          echo "built=true" >> "$GITHUB_OUTPUT"
-
-      - name: Upload Release APK Artifact
-        if: steps.build_release.outputs.built == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: AutoFlow-Release-APK
-          path: release-apk/AutoFlow-release.apk
+          path: apk-output/AutoFlow.apk
           retention-days: 30
           if-no-files-found: error
